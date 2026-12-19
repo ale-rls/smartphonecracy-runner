@@ -115,6 +115,7 @@ export function App() {
   );
 
   useEffect(() => {
+    if (config.realtimeWsUrl === "disabled") return;
     realtimeWs.start();
     return () => realtimeWs.stop();
   }, [realtimeWs]);

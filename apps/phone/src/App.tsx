@@ -31,7 +31,7 @@ const baseConfig = {
     typeof __REALTIME_WS_URL__ === "string" ? __REALTIME_WS_URL__ : "ws://localhost:9001",
 };
 
-type JoinConfig = { installationId: string; roomId: string };
+type JoinConfig = { installationId: string; roomId: string; demoParticipantLimit?: number };
 type ConsentStatus = "prompt" | "submitting" | "granted" | "deleted";
 type ConsentState = {
   session: EndedPhoneSession;
@@ -106,7 +106,7 @@ export function App() {
         onSocketOpen: () => dispatch({ type: "socket-open" }),
         onSocketLost: () => dispatch({ type: "socket-lost" }),
         onSessionEnded: (session) => {
-          if (session !== null && session.sessionId !== "idle" && session.sessionId !== "lobby") {
+          if (!joinConfig.demoParticipantLimit && session !== null && session.sessionId !== "idle" && session.sessionId !== "lobby") {
             setConsent({ session, deadlineAt: Date.now() + MOVEMENT_CONSENT_TIMEOUT_MS, status: "prompt", error: null });
           } else {
             setSubmittedName(null);
@@ -149,7 +149,7 @@ export function App() {
   // phone's server-assigned identity (clientId + color) is known so the
   // display renders it with the same color everywhere.
   useEffect(() => {
-    if (identity === null) return;
+    if (identity === null || joinConfig?.demoParticipantLimit) return;
     const publisher = new RealtimeCursorPublisher({
       url: baseConfig.realtimeWsUrl,
       room: `${joinConfig?.installationId ?? ""}:${joinConfig?.roomId ?? ""}`,
@@ -162,7 +162,7 @@ export function App() {
       publisher.stop();
       realtimeWs.current = null;
     };
-  }, [identity?.clientId, identity?.color, joinConfig?.installationId, joinConfig?.roomId]);
+  }, [identity?.clientId, identity?.color, joinConfig?.installationId, joinConfig?.roomId, joinConfig?.demoParticipantLimit]);
 
   useEffect(() => {
     if (state.reloadRequired) {
@@ -316,7 +316,9 @@ export function App() {
       style={{ touchAction: "none", userSelect: "none" }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {submittedName === null ? (
+      {state.join.kind === "ended" && joinConfig?.demoParticipantLimit ? (
+        <div className="rejected"><p>This demo session has ended. Scan the new QR code on the screen to play again.</p></div>
+      ) : submittedName === null ? (
         <div className="join-screen">
           <form className="join-card" onSubmit={join}>
             <p className="join-eyebrow">Smartphonecracy</p>
@@ -339,8 +341,11 @@ export function App() {
         </div>
       ) : state.join.kind === "rejected" ? (
         <div className="rejected">
-          <p>{REJECTION_TEXT[state.join.reason] ?? "Could not join."}</p>
-          <button type="button" onClick={tryAgain}>Try again</button>
+          <p role="alert">{state.join.reason === "room_full" && joinConfig?.demoParticipantLimit
+            ? `This demo has a ${joinConfig.demoParticipantLimit}-person limit. Both spots are taken. Scan the new QR code when this session ends.`
+            : REJECTION_TEXT[state.join.reason] ?? "Could not join."}</p>
+          {!(state.join.reason === "room_full" && joinConfig?.demoParticipantLimit) &&
+            <button type="button" onClick={tryAgain}>Try again</button>}
         </div>
       ) : (
         <div

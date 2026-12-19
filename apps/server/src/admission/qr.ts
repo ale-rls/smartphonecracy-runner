@@ -6,6 +6,7 @@ export type QrPushMessage = QrGrantMessage | QrHiddenMessage;
 
 export type QrGrantPushLoopOptions = {
   phoneJoinBaseUrl: string;
+  invite?: (until: number) => string;
   issueGrant: (now: number) => {
     token: string;
     claims: Pick<JoinGrantClaims, "installationId" | "roomId" | "expiresAt">;
@@ -59,7 +60,7 @@ export class QrGrantPushLoop {
     this.options.send({
       t: "qr_grant",
       v: PROTOCOL_VERSION,
-      url: url.toString(),
+      url: this.options.invite?.(grant.claims.expiresAt) ?? url.toString(),
       expiresAt: grant.claims.expiresAt,
       placement: lifecycle === "active" ? "corner" : "large",
       showJoinUrl: this.options.showPhoneJoinBaseUrl !== false,

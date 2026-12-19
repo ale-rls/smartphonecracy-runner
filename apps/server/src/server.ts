@@ -1,3 +1,4 @@
+import { registerDemoAccess } from "./demo-access.js";
 import Fastify, { type FastifyInstance } from "fastify";
 import type { IncomingMessage } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
@@ -55,11 +56,12 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
   const config = options.config ?? loadConfig();
   const readiness = options.readiness ?? (await loadScenarioReadiness(config));
   const startedAt = Date.now();
-  const app = Fastify({ logger: config.nodeEnv !== "test" });
+  const app = Fastify({ logger: config.nodeEnv !== "test" && !config.demoMode });
   const webSockets = new WebSocketServer({
     noServer: true,
     maxPayload: WEBSOCKET_MAX_PAYLOAD_BYTES,
   });
+  const demo = config.demoMode ? registerDemoAccess(app, config, webSockets) : null;
   const maxWebSocketConnections = options.maxWebSocketConnections
     ?? config.maxWebSocketConnections
     ?? DEFAULT_MAX_WEBSOCKET_CONNECTIONS;
@@ -98,8 +100,14 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
     trustProxy: config.trustProxy,
     buildVersion: config.buildVersion,
     allowPublicJoin: true,
-    isNewParticipantAllowed: () => config.allowLateJoin || engine?.lifecycleState !== "active",
-    onClientMessage: (message, socket, request) => engine?.handleClientMessage(message, socket, request),
+    isNewParticipantAllowed: (request) => demo ? demo.role(request) === "phone" : config.allowLateJoin || engine?.lifecycleState !== "active",
+    onClientMessage: (message, socket, request) => {
+      if (demo && message.t === "display_join" && demo.role(request) !== "display") {
+        socket.close(1008, "display access required");
+        return;
+      }
+      return engine?.handleClientMessage(message, socket, request);
+    },
     onParticipantJoin: (participant, socket) => engine?.participantJoined(socket, participant),
     onSocketClosed: (socket) => engine?.socketClosed(socket),
     onMessageError: (error) => {
@@ -124,8 +132,10 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
         phoneJoinBaseUrl: config.phoneJoinBaseUrl,
         issueGrant: (now) => admission.issueJoinGrant(now),
         allowLateJoin: config.allowLateJoin,
-        showPhoneJoinBaseUrl: config.showPhoneJoinBaseUrl,
+        showPhoneJoinBaseUrl: demo ? false : config.showPhoneJoinBaseUrl,
+        ...(demo ? { invite: demo.invite } : {}),
       },
+      ...(demo ? { beforeLobbyReset: demo.endVisit } : {}),
       onSessionEnded: (event) => {
         const { sessionId, endedAt } = event;
         movementConsent?.endSession(sessionId);
@@ -174,6 +184,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
     uptimeMs: Date.now() - startedAt,
   }));
   app.get("/api/join-config", async () => ({
+    ...(config.demoMode ? { demoParticipantLimit: config.maxParticipants } : {}),
     installationId: config.installationId,
     roomId: config.roomId,
   }));
@@ -224,7 +235,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
   app.addHook("onError", async (request, _reply, error) => {
     adminData?.recordError?.({ message: error.message, at: new Date().toISOString(), path: request.url });
   });
-  registerAdminRoutes(app, {
+  if (!config.demoMode) registerAdminRoutes(app, {
     runMode: config.runMode ?? "live",
     verifyToken: options.verifyOperatorToken ?? createOperatorTokenVerifier(config.pocketbase.url),
     engine: () => engine,
@@ -255,7 +266,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
   });
 
   if (config.runMode !== "venue" || config.venueMediaLocation !== "display") registerMediaRoutes(app, config.mediaDir);
-  registerBundleRoutes(app, config.bundleDirs);
+  registerBundleRoutes(app, config.bundleDirs, config.demoMode);
 
   app.server.on("upgrade", (request, socket, head) => {
     let pathname: string;
@@ -265,7 +276,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
       socket.destroy();
       return;
     }
-    if (pathname !== "/ws") {
+    if (pathname !== "/ws" || (demo && !demo.canUpgrade(request))) {
       socket.destroy();
       return;
     }

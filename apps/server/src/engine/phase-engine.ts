@@ -87,6 +87,7 @@ export type PhaseEngineOptions = {
   onCheckpoint?: (checkpoint: PhaseCheckpoint) => void;
   onPhaseDeadline?: (event: PhaseDeadlineEvent) => void;
   onVoteSnapshotEnqueued?: (snapshot: FinalVoteSnapshot) => void;
+  beforeLobbyReset?: () => void;
   onSessionEnded?: (event: { reason: string; sessionId: string; endedAt: number }) => void;
   onMovementRecordingStarted?: (event: MovementRecordingStarted) => void;
   onMovementBatchFlushed?: (event: MovementBatchFlushed) => void;
@@ -166,6 +167,7 @@ export class PhaseEngine {
   private readonly sessionIdFactory: () => string;
   private readonly onCheckpoint: ((checkpoint: PhaseCheckpoint) => void) | undefined;
   private readonly onPhaseDeadline: ((event: PhaseDeadlineEvent) => void) | undefined;
+  private readonly beforeLobbyReset: (() => void) | undefined;
   private readonly onSessionEnded: ((event: { reason: string; sessionId: string; endedAt: number }) => void) | undefined;
   private readonly votes: VoteEngine;
   private readonly ratings = new RatingEngine();
@@ -222,6 +224,7 @@ export class PhaseEngine {
     this.onLobbyScheduleChanged = options.onLobbyScheduleChanged;
     this.onCheckpoint = options.onCheckpoint;
     this.onPhaseDeadline = options.onPhaseDeadline;
+    this.beforeLobbyReset = options.beforeLobbyReset;
     this.onSessionEnded = options.onSessionEnded;
     this.votes = new VoteEngine({
       heartbeatRetentionMs: options.participantLeaseTtlMs
@@ -886,6 +889,7 @@ export class PhaseEngine {
     const sessionEnded = this.lifecycle !== "idle" && phase.kind === "idle";
     const endedSessionId = sessionEnded ? this.sessionId : null;
     if (sessionEnded) {
+      this.beforeLobbyReset?.();
       this.movement.finalizeSession(now);
       this.ghosts.clear();
     }

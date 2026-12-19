@@ -9,6 +9,10 @@ const DEVELOPMENT_JOIN_GRANT_SECRET = "dev-join-grant-secret-please-change";
 const DEVELOPMENT_POCKETBASE_ADMIN_PASSWORD = "dev-pocketbase-password";
 
 const envSchema = z.object({
+  DEMO_PASSWORD_HASH: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  DEMO_ISSUED_AT: z.string().datetime().optional(),
+  DEMO_GHOST_PATH: z.string().min(1).optional(),
+  DEMO_MODE: z.enum(["true", "false"]).default("false"),
   RUN_MODE: z.enum(["live", "venue"]).default("live"),
   VENUE_MEDIA_LOCATION: z.enum(["server", "display"]).default("server"),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -44,6 +48,9 @@ const envSchema = z.object({
 });
 
 export type ServerConfig = {
+  demoMode?: boolean;
+  demoAccess?: { issuedAt: number; passwordHash: string };
+  demoGhostPath?: string;
   runMode?: "live" | "venue";
   venueMediaLocation?: "server" | "display";
   nodeEnv: "development" | "test" | "production";
@@ -102,6 +109,13 @@ export function loadConfig(
   }
 
   const value = parsed.data;
+  const demoMode = value.DEMO_MODE === "true";
+  if (demoMode && value.RUN_MODE !== "venue") {
+    throw new ConfigError("DEMO_MODE=true requires RUN_MODE=venue");
+  }
+  if (demoMode && (!value.DEMO_PASSWORD_HASH || !value.DEMO_ISSUED_AT || !value.PHONE_JOIN_BASE_URL.startsWith("https://"))) {
+    throw new ConfigError("Demo requires DEMO_PASSWORD_HASH, DEMO_ISSUED_AT and HTTPS PHONE_JOIN_BASE_URL");
+  }
   if (value.VENUE_MEDIA_LOCATION === "display" && value.RUN_MODE !== "venue") {
     throw new ConfigError("VENUE_MEDIA_LOCATION=display requires RUN_MODE=venue");
   }
@@ -110,7 +124,7 @@ export function loadConfig(
       ["JOIN_GRANT_SECRET", value.JOIN_GRANT_SECRET, DEVELOPMENT_JOIN_GRANT_SECRET],
       ["DISPLAY_TOKEN", value.DISPLAY_TOKEN, DEVELOPMENT_DISPLAY_TOKEN],
       ["POCKETBASE_ADMIN_PASSWORD", value.POCKETBASE_ADMIN_PASSWORD, DEVELOPMENT_POCKETBASE_ADMIN_PASSWORD],
-    ].find(([, configured, developmentDefault]) => configured === developmentDefault);
+    ].find(([name, configured, developmentDefault]) => !(demoMode && name === "POCKETBASE_ADMIN_PASSWORD") && configured === developmentDefault);
     if (defaultSecret !== undefined) {
       throw new ConfigError(`invalid server configuration: ${defaultSecret[0]} must be set in production`);
     }
@@ -119,6 +133,11 @@ export function loadConfig(
     resolve(rootDir, path ?? fallback);
 
   return {
+    demoMode,
+    ...(demoMode ? {
+      demoAccess: { issuedAt: Date.parse(value.DEMO_ISSUED_AT!), passwordHash: value.DEMO_PASSWORD_HASH! },
+      demoGhostPath: fromRoot(value.DEMO_GHOST_PATH, "demo-private/ghosts.json"),
+    } : {}),
     runMode: value.RUN_MODE,
     venueMediaLocation: value.VENUE_MEDIA_LOCATION,
     nodeEnv: value.NODE_ENV,
@@ -134,7 +153,7 @@ export function loadConfig(
       maxAuthenticationFailures: value.ADMIN_RATE_LIMIT_MAX_AUTH_FAILURES,
       windowMs: value.ADMIN_RATE_LIMIT_WINDOW_MS,
     },
-    maxParticipants: value.RUN_MODE === "venue" ? 100 : value.MAX_PARTICIPANTS,
+    maxParticipants: demoMode ? 2 : value.RUN_MODE === "venue" ? 100 : value.MAX_PARTICIPANTS,
     maxWebSocketConnections: value.MAX_WEBSOCKET_CONNECTIONS,
     joinRateLimit: {
       maxAttempts: value.RUN_MODE === "venue" ? Math.max(300, value.JOIN_RATE_LIMIT_MAX_ATTEMPTS) : value.JOIN_RATE_LIMIT_MAX_ATTEMPTS,

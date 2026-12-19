@@ -40,7 +40,7 @@ export type AdmissionControllerOptions = {
   buildVersion?: string;
   /** Allows a visitor to join from the stable public URL without a signed QR query token. */
   allowPublicJoin?: boolean;
-  isNewParticipantAllowed?: () => boolean;
+  isNewParticipantAllowed?: (request: IncomingMessage) => boolean;
   onClientMessage?: (message: ClientToServerMessage, socket: WebSocket, request: IncomingMessage) => void;
   onParticipantJoin?: (participant: ParticipantRecord, socket: WebSocket) => void;
   onSocketClosed?: (socket: WebSocket) => void;
@@ -253,7 +253,7 @@ export class AdmissionController {
           return;
         }
       }
-      if (this.options.isNewParticipantAllowed?.() === false) {
+      if (this.options.isNewParticipantAllowed?.(request) === false) {
         this.send(socket, { t: "join_rejected", v: PROTOCOL_VERSION, reason: "show_in_progress" });
         return;
       }

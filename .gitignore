@@ -29,3 +29,5 @@ pocketbase/bin/
 pocketbase/pb_data/
 pocketbase/pb_logs/
 pocketbase/.e2e-data/
+
+demo-private/

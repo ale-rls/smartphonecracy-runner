@@ -6,6 +6,7 @@ import { PocketBaseAdminDataSource } from "./persistence/admin-data.js";
 import { PocketBaseClient } from "./persistence/pocketbase-client.js";
 import { readServerConfigOverride } from "./persistence/installation-config.js";
 import { syncMediaFromPocketbase } from "./persistence/media-sync.js";
+import { loadDemoPool } from "./ghosts/demo-pool.js";
 import { loadGhostPool } from "./persistence/ghost-pool-loader.js";
 import { readLobbyStartTimes } from "./persistence/lobby-config.js";
 
@@ -269,6 +270,16 @@ export function createActiveShowRestartGate(
 
 export async function startServer(): Promise<void> {
   const config = loadConfig();
+  if (config.demoMode) {
+    const readiness = await loadScenarioReadiness(config);
+    if (!readiness.ready) throw new Error(readiness.errors.join("\n"));
+    const ghostPool = await loadDemoPool(config.demoGhostPath!, readiness.scenario.version);
+    const { app } = await buildServer({ config, readiness, ghostPool });
+    await listenWithCleanup(app, { host: config.host, port: config.port });
+    process.once("SIGINT", () => void app.close());
+    process.once("SIGTERM", () => void app.close());
+    return;
+  }
   const pocketbase = new PocketBaseClient(config);
   await pocketbase.ensureAuth().catch((error: unknown) => {
     console.error("pocketbase: failed initial auth", error);
