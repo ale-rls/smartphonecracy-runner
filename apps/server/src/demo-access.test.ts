@@ -25,7 +25,14 @@ it("protects the display and videos and expires even existing sessions after 14 
   const unlock = (password: string) => app.inject({ method: "POST", url: "/unlock", payload: "password=" + password,
     headers: { origin, "content-type": "application/x-www-form-urlencoded" } });
   try {
-    expect((await app.inject("/")).body).toContain("Demo password");
+    const form = await app.inject("/");
+    expect(form.body).toContain("Demo password");
+    expect(form.headers["referrer-policy"]).toBe("strict-origin");
+    for (const otherOrigin of ["null", "https://other.example.org"]) {
+      const denied = await app.inject({ method: "POST", url: "/unlock", payload: "password=test+password",
+        headers: { origin: otherOrigin, "content-type": "application/x-www-form-urlencoded" } });
+      expect(denied.statusCode).toBe(403);
+    }
     for (const path of ["/media/intro.mp4", "/api/status", "/phone/", "/media-manifest.json"]) {
       expect((await app.inject(path)).statusCode).toBe(401);
     }

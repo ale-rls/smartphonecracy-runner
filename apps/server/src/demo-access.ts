@@ -54,7 +54,8 @@ export function registerDemoAccess(app: FastifyInstance, config: ServerConfig, s
   timer.unref();
   app.addHook("onClose", async () => { clearInterval(timer); });
   app.addHook("onSend", async (_request, reply, payload) => {
-    reply.header("cache-control", "private, no-store").header("referrer-policy", "no-referrer")
+    // A native form POST needs its Origin. Never send the QR path in Referer.
+    reply.header("cache-control", "private, no-store").header("referrer-policy", "strict-origin")
       .header("x-frame-options", "DENY").header("x-robots-tag", "noindex, nofollow");
     return payload;
   });
