@@ -103,6 +103,7 @@ export type PhaseEngineOptions = {
   autoStartOnFirstParticipant?: boolean;
   /** Local unattended installation: timed lobby and empty-session joining invitation. */
   venueMode?: boolean;
+  hideLobbyWifi?: boolean;
   qr?: Omit<QrGrantPushLoopOptions, "send" | "lifecycle" | "hasDisplay" | "now">;
 };
 
@@ -180,6 +181,7 @@ export class PhaseEngine {
   private readonly participantSockets = new Set<WebSocket>();
 
   private readonly venueMode: boolean;
+  private readonly hideLobbyWifi: boolean;
   private emptySince: number | null = null;
   private emptyQrVisible = false;
   private lifecycle: EngineLifecycle = "idle";
@@ -211,6 +213,7 @@ export class PhaseEngine {
   constructor(options: PhaseEngineOptions) {
     this.scenario = options.scenario;
     this.venueMode = options.venueMode ?? false;
+    this.hideLobbyWifi = options.hideLobbyWifi ?? false;
     this.registry = options.registry;
     this.installationId = options.installationId;
     this.roomId = options.roomId;
@@ -414,6 +417,7 @@ export class PhaseEngine {
     return {
       ...phase,
       ...(idleMediaSrc === undefined ? {} : { idleMediaSrc }),
+      ...(this.hideLobbyWifi ? { hideLobbyWifi: true } : {}),
       scenarioVersion: this.scenario.version,
       startedAt: this.phaseStartedAt,
       deadlineAt: this.deadlineAt,

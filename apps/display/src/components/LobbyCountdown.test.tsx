@@ -46,6 +46,16 @@ describe("LobbyCountdown", () => {
     expect(lobby).not.toContain("Show starts in");
   });
 
+  it.each(["idle", "lobby"])("keeps only the QR instructions in the demo during %s", (sessionId) => {
+    const phase = { ...idlePhase(sessionId === "idle" ? null : Date.now() + 45_000), hideLobbyWifi: true };
+    const lobby = renderToStaticMarkup(
+      <LobbyCountdown sessionId={sessionId} phase={phase} clock={new ServerClock()} joinUrl={null} />,
+    );
+    expect(lobby).not.toContain("Besucher-WLAN");
+    expect(lobby).not.toContain("Staedel_WiFi");
+    expect(lobby).toContain("Scanne den QR-Code");
+  });
+
   it("formats zero-padded durations and floors expired deadlines at zero", () => {
     expect(formatLobbyCountdown(10_000)).toBe("00:10");
     expect(formatLobbyCountdown(3_661_000)).toBe("61:01");

@@ -127,6 +127,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Ser
       participantLeaseTtlMs: admission.participantLeaseTtlMs,
       autoStartOnFirstParticipant: config.runMode === "venue",
       venueMode: config.runMode === "venue",
+      hideLobbyWifi: !!config.demoMode,
       ...(config.runMode === "venue" ? { policy: { lobbyCountdownMs: 45_000 } } : {}),
       qr: {
         phoneJoinBaseUrl: config.phoneJoinBaseUrl,

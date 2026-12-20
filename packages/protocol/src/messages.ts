@@ -43,6 +43,7 @@ export const phaseSnapshotSchema = z.intersection(
   z.object({
     scenarioVersion: nonEmpty,
     idleMediaSrc: nonEmpty.optional(),
+    hideLobbyWifi: z.boolean().optional(),
     startedAt: timestamp,
     deadlineAt: timestamp.nullable(),
   }),

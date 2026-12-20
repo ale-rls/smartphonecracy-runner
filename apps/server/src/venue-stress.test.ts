@@ -55,7 +55,7 @@ describe("venue session stress", () => {
       let qr = demo ? wait(display, "qr_grant") : null;
       const snapshot = wait(display, "snapshot");
       send(display, { t: "display_join", clientVersion: "dev", installationId: config.installationId, roomId: config.roomId, displayToken: config.displayToken });
-      await snapshot;
+      expect((await snapshot).phase.hideLobbyWifi).toBe(demo ? true : undefined);
       for (let cycle = 0; cycle < 3; cycle++) {
         let cookie = "";
         if (qr) {
